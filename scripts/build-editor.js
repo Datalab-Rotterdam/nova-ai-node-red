@@ -20,15 +20,23 @@ const editor = fs.readFileSync('scripts/editor.js', 'utf8').replace('SPECS_PLACE
 let html = `<script type="text/javascript">\n${editor}\n</script>\n`;
 html += `<script type="text/html" data-template-name="nova-connection">
 <div class="form-row"><label for="node-config-input-name">Name</label><input id="node-config-input-name" type="text" placeholder="My Nova account"></div>
-<div class="form-row"><label for="node-config-input-apiKey">API key</label><input id="node-config-input-apiKey" type="password" autocomplete="new-password"></div>
+<div class="form-row"><label for="node-config-input-authMethod">Sign in with</label><select id="node-config-input-authMethod"><option value="account">A Nova account (a person signs in)</option><option value="server">Server access (the app signs in as itself)</option><option value="apiKey">An API key</option></select></div>
+<div class="nova-auth" data-methods="account server">
+<div class="form-row"><label for="node-config-input-clientId">Client ID</label><input id="node-config-input-clientId" type="text" placeholder="app-…" autocomplete="off"></div>
+<div class="form-row"><label for="node-config-input-clientSecret">Client secret</label><input id="node-config-input-clientSecret" type="password" autocomplete="new-password"></div>
+<p class="form-tips">Your organization registers the app in Nova, under AI access → Your organization's own apps. For a person, allow device sign-in; the secret is only needed if the app keeps one. For a server, give it server access. Nova then applies your organization's rules for its integrations.</p>
+</div>
+<div class="nova-auth" data-methods="account"><button type="button" class="red-ui-button" id="nova-sign-in">Sign in with Nova</button> <button type="button" class="red-ui-button" id="nova-sign-out">Sign out</button><p id="nova-account-status" role="status" aria-live="polite"></p></div>
+<div class="form-row nova-auth" data-methods="apiKey"><label for="node-config-input-apiKey">API key</label><input id="node-config-input-apiKey" type="password" autocomplete="new-password"></div>
 <details><summary>Advanced connection settings</summary>
 <div class="form-row"><label for="node-config-input-baseUrl">API URL</label><input id="node-config-input-baseUrl" type="url"></div>
 <div class="form-row"><label for="node-config-input-configId">Routing ID</label><input id="node-config-input-configId" type="text"></div>
 <div class="form-row"><label for="node-config-input-timeout">Timeout (seconds)</label><input id="node-config-input-timeout" type="number" min="1" max="2147483"></div>
+<div class="form-row"><label for="node-config-input-authUrl">Sign-in URL</label><input id="node-config-input-authUrl" type="url" placeholder="Found from the API URL"></div>
 </details><p>Save and deploy this connection before testing it or browsing models. Testing lists models without generating content.</p>
 <button type="button" class="red-ui-button" id="nova-test">Test connection</button><p id="nova-test-status" role="status" aria-live="polite"></p>
 </script>
-<script type="text/html" data-help-name="nova-connection"><p>Stores your Nova API key as a Node-RED password credential. The default API URL is https://api.nova.datalabrotterdam.nl/v1. Advanced routing selects a runtime configuration. The timeout is in seconds (default 120).</p><p>Save and deploy, then reopen to test. The test only lists models. Unsaved changes are not used by the test.</p></script>\n`;
+<script type="text/html" data-help-name="nova-connection"><p>Signs your flows in to Nova in one of three ways. <b>A Nova account</b>: deploy, reopen the connection and choose Sign in with Nova; open the page it shows, enter the code and approve. The flow then acts as you, with your access, until you sign out or your organization ends it. The sign-in is kept in <code>.nova-ai</code> in the Node-RED user directory, readable by its user only. <b>Server access</b>: the app signs in as itself with its client ID and secret, as a member of its own in your organization. <b>An API key</b>: stored as a Node-RED password credential. Both sign-ins use an app your organization registered in Nova (AI access → Your organization's own apps).</p><p> The default API URL is https://api.nova.datalabrotterdam.nl/v1. Advanced routing selects a runtime configuration. The timeout is in seconds (default 120).</p><p>Save and deploy, then reopen to test. The test only lists models. Unsaved changes are not used by the test.</p></script>\n`;
 for (const [kind, label, , description, options] of specs) {
     const model = !['providers'].includes(kind);
     html += `<script type="text/html" data-template-name="nova-${kind}">

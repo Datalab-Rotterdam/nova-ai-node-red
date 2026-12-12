@@ -33,12 +33,24 @@ You can also install the archive with `npm install /path/to/datalabrotterdam-nov
 ## Your first reply
 
 1. Choose **Import → Examples → @datalabrotterdam/nova-ai-node-red → 01-first-chat**.
-2. Open **Chat**, add a **Nova connection**, enter your API key, and save both dialogs. The default URL is `https://api.nova.datalabrotterdam.nl/v1`.
-3. Deploy to make the connection available to discovery. Node-RED may warn that the Chat model is still missing; deploy anyway. No request is made until you trigger the node.
+2. Open **Chat**, add a **Nova connection**, enter your app's client ID (see [Signing in](#signing-in)), and save both dialogs. The default URL is `https://api.nova.datalabrotterdam.nl/v1`.
+3. Deploy to make the connection available. Node-RED may warn that the Chat model is still missing; deploy anyway. Reopen the connection, press **Sign in with Nova**, open the page it shows, enter the code and approve. No request is made until you trigger a node.
 4. Reopen Chat, press **Refresh models**, and search the Model field. Model names, identifiers and available capabilities appear in the suggestions. You can also type an identifier manually.
 5. Select a model, click Done, deploy, then click **Say hello**. The Debug sidebar displays the reply. No Function node is needed.
 
-To test your key, reopen the saved and deployed connection and press **Test connection**. It lists one model without generating billable content. Custom URL, routing ID, and the timeout (120 seconds by default) live under Advanced connection settings. Unsaved connection changes must be saved and deployed first. API keys use Node-RED password credentials and remain on the server; exported examples contain no credentials. Protect the Node-RED editor with your usual admin authentication and credential encryption settings.
+To test the connection, reopen the saved and deployed connection and press **Test connection**. It lists one model without generating billable content. Custom URL, routing ID, and the timeout (120 seconds by default) live under Advanced connection settings. Unsaved connection changes must be saved and deployed first. API keys use Node-RED password credentials and remain on the server; exported examples contain no credentials. Protect the Node-RED editor with your usual admin authentication and credential encryption settings.
+
+## Signing in
+
+A Nova connection signs in one of three ways (**Sign in with**):
+
+- **A Nova account.** A person signs in once with a code, and the flow acts as them, with their access, until they sign out or their organization ends it. Use this to give a flow one person's access rather than the whole organization's.
+- **Server access.** The app signs in as itself with its client ID and secret, as a member of its own in your organization. Use this for flows that run unattended.
+- **An API key.** Connections saved before sign-in existed keep using their key.
+
+Both sign-ins use an app your organization registers in Nova, under **AI access → Your organization's own apps → Register an app**. For a person, allow **Device sign-in**. For a server, choose **Server access**, and copy the secret: it is shown once. One app can allow both. Nova applies your organization's rules for **Your integrations** (who may use them, which models, where inference runs), so an administrator turns that service on first.
+
+A person's sign-in is kept in `.nova-ai` in the Node-RED user directory, readable by its user only, because Nova replaces the sign-in on every renewal and Node-RED saves credentials only on deploy. The client secret and API key are Node-RED password credentials. The sign-in URL is found from the API URL; set it under Advanced connection settings for another Nova installation.
 
 ## Example flows
 
