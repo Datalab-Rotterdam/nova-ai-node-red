@@ -1,3 +1,10 @@
+# [1.3.0](https://github.com/Datalab-Rotterdam/nova-ai-node-red/compare/v1.2.1...v1.3.0) (2026-12-13)
+
+
+### Features
+
+* sign in with Nova, as a person or as the app itself ([b0dde3e](https://github.com/Datalab-Rotterdam/nova-ai-node-red/commit/b0dde3e4b1254514e5c8db8271feb52fc0ac89ed))
+
 ## [1.2.1](https://github.com/Datalab-Rotterdam/nova-ai-node-red/compare/v1.2.0...v1.2.1) (2026-10-25)
 
 
