@@ -3,6 +3,9 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { EventEmitter } = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const client = require('../nodes/client');
 const register = require('../nodes/nova');
 let server, baseUrl, handler, calls;
@@ -126,16 +129,17 @@ test('editor discovery collects all pages and guards repeated cursors', async ()
     await assert.rejects(client.allModels(connection), /repeated pagination/);
 });
 function harness() {
-    const types = {}, instances = {}, routes = [], permissions = [];
+    const types = {}, instances = {}, routes = [], posts = [], permissions = [];
     const RED = {
         nodes: {
             createNode(node, config) { Object.setPrototypeOf(node, EventEmitter.prototype); EventEmitter.call(node); node.id = config.id; node.type = config.type; node.credentials = config.credentials; node.status = () => {}; node.error = () => {}; instances[config.id] = node; },
             registerType(name, ctor, options) { types[name] = { ctor, options }; }, getNode(id) { return instances[id]; }
-        }, httpAdmin: { get(...args) { routes.push(args); } }, auth: { needsPermission(p) { permissions.push(p); return () => {}; } }
+        }, httpAdmin: { get(...args) { routes.push(args); }, post(...args) { posts.push(args); } }, auth: { needsPermission(p) { permissions.push(p); return () => {}; } },
+        settings: { userDir: fs.mkdtempSync(path.join(os.tmpdir(), 'nova-red-')) }
     };
     register(RED);
     const make = (type, config) => new types[type].ctor({ ...config, type });
-    return { types, instances, routes, permissions, make };
+    return { types, instances, routes, posts, permissions, make };
 }
 test('runtime preserves messages/full response and reports input failures to Catch', async () => {
     setup(json({ choices: [{ message: { content: 'Welcome' } }], usage: { total_tokens: 5 } }));
@@ -151,8 +155,8 @@ test('runtime preserves messages/full response and reports input failures to Cat
 test('admin routes require read permission and never disclose credentials', async () => {
     setup(json({ data: [{ id: 'm', name: 'Model' }] }));
     const h = harness(); h.make('nova-connection', { id: 'c', baseUrl, credentials: { apiKey: 'secret-never-log' } });
-    assert.deepEqual(h.types['nova-connection'].options.credentials, { apiKey: { type: 'password' } });
-    assert.deepEqual(h.permissions, ['nova-connection.read', 'nova-connection.read']);
+    assert.deepEqual(h.types['nova-connection'].options.credentials, { apiKey: { type: 'password' }, clientSecret: { type: 'password' } });
+    assert.deepEqual(h.permissions, ['nova-connection.read', 'nova-connection.read', 'nova-connection.read', 'nova-connection.write', 'nova-connection.write']);
     for (const [, , route] of h.routes) {
         let result, code = 200, cache;
         const res = { set(k, v) { cache = v; }, status(n) { code = n; return this; }, json(data) { result = data; } };
