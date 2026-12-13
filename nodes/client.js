@@ -3,12 +3,9 @@
 const DEFAULT_URL = 'https://api.nova.datalabrotterdam.nl/v1';
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 function fail(message) { throw new Error(message); }
-function apiError(status, detail = '', speech = false, method = 'apiKey') {
-    if (status === 401) return method === 'account' ? 'Nova no longer accepts this sign-in. Open the Nova connection and sign in again.'
-        : method === 'server' ? 'Nova rejected the app\'s sign-in. Check its client ID and secret in the Nova connection.'
-        : 'Your API key was rejected. Update the Nova connection credentials.';
-    if (status === 403) return method === 'apiKey' ? 'Your API key cannot access this model. Choose another model or check its permissions.'
-        : 'Your organization does not let this app use this. Choose another model, or ask an administrator to allow it.';
+function apiError(status, detail = '', speech = false) {
+    if (status === 401) return 'Your API key was rejected. Update the Nova connection credentials.';
+    if (status === 403) return 'Your API key cannot access this model. Choose another model or check its permissions.';
     if (status === 429) return 'Nova is rate limited. Wait before trying again.';
     if ([400, 422].includes(status)) {
         const action = speech ? 'Check Voice and Output format for this speech model. Use the Voices example to find supported voice identifiers.' : 'Check your model and request options, then try again.';
@@ -30,13 +27,7 @@ function validationDetail(body, apiKey) {
     return detail.replace(/Bearer\s+[^\s,;"'<>]+/gi, 'Bearer [redacted]').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 500);
 }
 async function request(connection, path, options = {}) {
-    // A connection signs in with an API key, as a person, or as the app itself;
-    // the deployed one knows how (nodes/account.js).
-    const auth = connection.auth;
-    const method = auth?.method || 'apiKey';
-    let apiKey = auth ? '' : connection.credentials?.apiKey;
-    if (!auth && !apiKey) fail('Add an API key to your Nova connection.');
-    const refused = status => { if (status === 401) auth?.invalidate(); return status; };
+    if (!connection.credentials?.apiKey) fail('Add an API key to your Nova connection.');
     const url = new URL((connection.baseUrl || DEFAULT_URL).replace(/\/+$/, '') + path);
     if (!['http:', 'https:'].includes(url.protocol)) fail('Use an HTTP or HTTPS Nova URL.');
     const timeout = Number(connection.timeout || 120);
@@ -50,9 +41,8 @@ async function request(connection, path, options = {}) {
     let lastResponse;
     try {
         if (connection.closed) fail('Nova connection is closing. Deploy the flow again.');
-        if (auth) apiKey = await auth.bearer();
         const { NovaAI } = await import('@datalabrotterdam/nova-sdk');
-        const sdk = new NovaAI({ apiKey, baseUrl: connection.baseUrl || DEFAULT_URL, fetch: async (input, init = {}) => {
+        const sdk = new NovaAI({ apiKey: connection.credentials.apiKey, baseUrl: connection.baseUrl || DEFAULT_URL, fetch: async (input, init = {}) => {
             const headers = new Headers(init.headers || {});
             if (configId && !headers.has('x-config-id')) headers.set('x-config-id', String(configId));
             const signals = [controller.signal, init.signal].filter(Boolean);
@@ -77,7 +67,7 @@ async function request(connection, path, options = {}) {
         else if (path === '/audio/speech') data = await sdk.audio.speech.create(body, sdkOptions);
         else {
             // The SDK does not yet expose Responses, diarization, or model retrieval helpers.
-            const headers = new Headers({ Authorization: `Bearer ${apiKey}`, Accept: options.binary ? 'audio/*, application/octet-stream' : '*/*' });
+            const headers = new Headers({ Authorization: `Bearer ${connection.credentials.apiKey}`, Accept: options.binary ? 'audio/*, application/octet-stream' : '*/*' });
             if (configId) headers.set('x-config-id', String(configId));
             let rawBody = body;
             if (rawBody && !(rawBody instanceof FormData)) { headers.set('Content-Type', 'application/json'); rawBody = JSON.stringify(rawBody); }
@@ -85,9 +75,9 @@ async function request(connection, path, options = {}) {
             lastResponse = response;
             if (!response.ok) {
                 let detail = '';
-                if ([400, 422].includes(response.status)) detail = validationDetail(await response.text(), apiKey);
+                if ([400, 422].includes(response.status)) detail = validationDetail(await response.text(), connection.credentials.apiKey);
                 else await response.body?.cancel();
-                const error = new Error(apiError(refused(response.status), detail, path.split('?')[0] === '/audio/speech', method));
+                const error = new Error(apiError(response.status, detail, path.split('?')[0] === '/audio/speech'));
                 error.status = response.status;
                 throw error;
             }
@@ -110,8 +100,8 @@ async function request(connection, path, options = {}) {
     } catch (error) {
         if (controller.signal.aborted) fail(timedOut ? 'Nova timed out. Increase the connection timeout or try a faster model.' : 'Nova request was cancelled because the node closed.');
         if (error?.name === 'NovaAIError') {
-            const detail = [400, 422].includes(error.status) ? validationDetail(JSON.stringify(error.body), apiKey) : '';
-            const wrapped = new Error(apiError(refused(error.status), detail, path.split('?')[0] === '/audio/speech', method));
+            const detail = [400, 422].includes(error.status) ? validationDetail(JSON.stringify(error.body), connection.credentials.apiKey) : '';
+            const wrapped = new Error(apiError(error.status, detail, path.split('?')[0] === '/audio/speech'));
             wrapped.status = error.status;
             throw wrapped;
         }
