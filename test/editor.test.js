@@ -71,7 +71,7 @@ test('changing a connection cancels discovery and keeps refresh available', () =
 });
 test('connection test requires saving changes and gives progress and results', () => {
     const e = editor('connection');
-    const node = { id: 'saved', baseUrl: 'https://example.org/v1', timeout: 120, configId: '' };
+    const node = { id: 'saved', baseUrl: 'https://example.org/v1', timeout: 120, configId: '', credentials: { has_apiKey: true } };
     e.$('#node-config-input-apiKey').val('new-key'); e.$('#node-config-input-baseUrl').val(node.baseUrl); e.$('#node-config-input-timeout').val(120);
     e.prepare(node); e.$('#nova-test').trigger('click'); assert.equal(e.requests.length, 0); assert.match(e.$('#nova-test-status').text(), /Save and deploy/);
     e.$('#node-config-input-apiKey').val('__PWRD__'); e.$('#nova-test').trigger('click');
@@ -87,4 +87,39 @@ test('models operation shows only relevant controls and validates integer option
     assert.notEqual(e.$('#nova-model-section').css('display'), 'none'); assert.equal(e.$('#nova-advanced').css('display'), 'none');
     assert.equal(e.types['nova-models'].defaults.limit.validate('1.5'), false);
     assert.equal(e.types['nova-models'].defaults.limit.validate('10'), true);
+});
+test('a connection signs in a person with a code, and keeps an older API key connection as it was', () => {
+    const legacy = editor('connection');
+    legacy.prepare({ id: 'old', baseUrl: 'https://example.org/v1', timeout: 120, configId: '', credentials: { has_apiKey: true } });
+    assert.equal(legacy.$('#node-config-input-authMethod').val(), 'apiKey');
+    assert.notEqual(legacy.$('#node-config-input-apiKey').closest('.nova-auth').css('display'), 'none');
+    assert.equal(legacy.$('#nova-sign-in').closest('.nova-auth').css('display'), 'none');
+
+    const fresh = editor('connection'); fresh.prepare({ id: 'new', changed: true, credentials: {} });
+    assert.equal(fresh.$('#node-config-input-authMethod').val(), 'account', 'a new connection signs in, no API key');
+    assert.equal(fresh.$('#node-config-input-apiKey').closest('.nova-auth').css('display'), 'none');
+    fresh.$('#nova-sign-in').trigger('click'); assert.equal(fresh.requests.length, 0); assert.match(fresh.$('#nova-account-status').text(), /Save and deploy/);
+    fresh.$('#node-config-input-authMethod').val('server').trigger('change');
+    assert.notEqual(fresh.$('#node-config-input-clientSecret').closest('.nova-auth').css('display'), 'none');
+    assert.equal(fresh.$('#nova-sign-in').closest('.nova-auth').css('display'), 'none');
+
+    const e = editor('connection');
+    const node = { id: 'saved', authMethod: 'account', clientId: 'app-1', authUrl: '', baseUrl: 'https://example.org/v1', timeout: 120, configId: '', credentials: {} };
+    e.$('#node-config-input-clientId').val('app-1'); e.$('#node-config-input-baseUrl').val(node.baseUrl); e.$('#node-config-input-timeout').val(120);
+    e.prepare(node);
+    assert.match(e.requests[0].options.url, /connections\/saved\/account$/);
+    e.requests[0].deferred.resolve({ method: 'account', signedIn: false, account: null, signIn: null });
+    assert.match(e.$('#nova-account-status').text(), /Not signed in/);
+
+    e.$('#nova-sign-in').trigger('click');
+    assert.equal(e.requests[1].options.method, 'POST'); assert.match(e.requests[1].options.url, /sign-in$/);
+    e.requests[1].deferred.resolve({ userCode: 'ABCD-EFGH', verificationUri: 'https://auth.example/device', verificationUriComplete: 'https://auth.example/device?user_code=ABCD-EFGH' });
+    assert.match(e.$('#nova-account-status').text(), /ABCD-EFGH/);
+    assert.equal(e.$('#nova-account-status a').attr('href'), 'https://auth.example/device?user_code=ABCD-EFGH');
+    e.types['nova-connection'].oneditcancel.call(node);
+
+    e.$('#nova-sign-out').trigger('click');
+    assert.match(e.requests.at(-1).options.url, /sign-out$/);
+    e.requests.at(-1).deferred.resolve({ message: 'Signed out.' }); assert.equal(e.$('#nova-account-status').text(), 'Signed out.');
+    e.types['nova-connection'].oneditcancel.call(node);
 });
